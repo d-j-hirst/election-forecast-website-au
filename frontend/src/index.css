@@ -97,6 +97,12 @@ code {
   --grn-xlight: #cfe6ab;
   --grn-xxlight: #e9f5d6;
   --grn-xxxlight: #f9ffef;
+  --vs: #000000;
+  --vs-mid: #505050;
+  --vs-light: #909090;
+  --vs-xlight: #bcbcbc;
+  --vs-xxlight: #dddddd;
+  --vs-xxxlight: #efefef;
   --oth: #838383;
   --oth-mid: #a5a5a5;
   --oth-light: #cacaca;
@@ -143,6 +149,11 @@ code {
 .grn-bg {
   background-color: var(--grn) !important;
   color: #212529 !important;
+}
+
+.vs-bg {
+  background-color: var(--vs) !important;
+  color: white !important;
 }
 
 .kap-bg {
@@ -200,6 +211,11 @@ code {
   color: #212529 !important;
 }
 
+.vs-bg-mid {
+  background-color: var(--vs-mid) !important;
+  color: white !important;
+}
+
 .kap-bg-mid {
   background-color: var(--kap-mid) !important;
   color: #212529 !important;
@@ -255,6 +271,11 @@ code {
   color: #212529 !important;
 }
 
+.vs-bg-light {
+  background-color: var(--vs-light) !important;
+  color: #212529 !important;
+}
+
 .kap-bg-light {
   background-color: var(--kap-light) !important;
   color: #212529 !important;
@@ -306,6 +327,11 @@ code {
 
 .grn-bg-xlight {
   background-color: var(--grn-xlight) !important;
+  color: #212529 !important;
+}
+
+.vs-bg-xlight {
+  background-color: var(--vs-xlight) !important;
   color: #212529 !important;
 }
 
@@ -364,6 +390,11 @@ code {
   color: #212529 !important;
 }
 
+.vs-bg-xxlight {
+  background-color: var(--vs-xxlight) !important;
+  color: #212529 !important;
+}
+
 .kap-bg-xxlight {
   background-color: var(--kap-xxlight) !important;
   color: #212529 !important;
@@ -416,6 +447,11 @@ code {
 
 .grn-bg-xxxlight {
   background-color: var(--grn-xxxlight) !important;
+  color: #212529 !important;
+}
+
+.vs-bg-xxxlight {
+  background-color: var(--vs-xxxlight) !important;
   color: #212529 !important;
 }
 

@@ -431,6 +431,7 @@ const Seats = props => {
   if (onIndex && !hasForecastSeats(onIndex)) onIndex = null;
   let uapIndex = jsonMapReverse(props.forecast.partyAbbr, 'UAP');
   if (uapIndex && !hasForecastSeats(uapIndex)) uapIndex = null;
+  const vsIndex = jsonMapReverse(props.forecast.partyAbbr, 'VS');
   let kapIndex = jsonMapReverse(props.forecast.partyAbbr, 'KAP');
   if (kapIndex && !hasForecastSeats(kapIndex)) kapIndex = null;
 
@@ -477,6 +478,7 @@ const Seats = props => {
       ['ON', onIndex],
       ['UAP', uapIndex],
       ['KAP', kapIndex],
+      ['VS', hasForecastSeats(vsIndex) ? vsIndex : null],
       ['Emerging party', -3],
     ]
       .filter(([, id]) => id != null)

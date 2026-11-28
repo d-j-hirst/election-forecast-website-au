@@ -213,3 +213,27 @@ test('pointer expansion remains attached to its seat after sorting an archive', 
   expect(new Set(ids).size).toBe(ids.length);
   expect(JSON.stringify(forecast)).toBe(before);
 });
+
+test('shows the named Victorian Socialists separately from Others', async () => {
+  const forecast = makeForecast(['Alpha', 'Beta']);
+  forecast.termCode = '2026vic';
+  forecast.partyAbbr.push([-1, 'OTH'], [8, 'VS']);
+  forecast.partyName.push([-1, 'Others'], [8, 'Victorian Socialists']);
+  forecast.seatIncumbents = [8, -1];
+  forecast.seatCountFrequencies.push([8, Array(15).fill(1)]);
+  forecast.seatPartyWinFrequencies[0] = [
+    [0, 47],
+    [8, 48],
+    [-1, 5],
+  ];
+  const {container} = renderSeatView(Seats, forecast, null);
+  expect(screen.getByText('VS')).toHaveClass('vs-badge');
+  expect(screen.getByText('OTH')).toHaveClass('oth-badge');
+  expect(container.querySelector('.vs-bg')).toBeInTheDocument();
+  await act(async () => {
+    userEvent.click(screen.getByRole('button', {name: /Sort by:/}));
+  });
+  expect(
+    screen.getByRole('button', {name: 'VS win chance'})
+  ).toBeInTheDocument();
+});

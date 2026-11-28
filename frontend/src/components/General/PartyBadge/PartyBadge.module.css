@@ -15,6 +15,11 @@
     color: black;
   }
   
+  .vs-badge {
+    background-color: var(--vs);
+    color: white;
+  }
+
   .ind-badge {
     background-color: var(--ind);
     color: white;

@@ -115,3 +115,28 @@ test('an unavailable AI edition can still carry a rule-written report', () => {
     screen.queryByText(/Original headline|large language model|AEF_RULE_BASED/)
   ).toBeNull();
 });
+
+test('uses the VS badge for both party and candidate mentions in Highlights', () => {
+  const item = {
+    status: 'complete',
+    format: 'seat-bullets-v1',
+    entities: {
+      '{party:8}': {kind: 'party', label: 'VS', party: 'VS'},
+      '{candidate:Alpha:8}': {
+        kind: 'candidate',
+        seat: 'Alpha',
+        label: 'Alex Example',
+        party: 'VS',
+      },
+    },
+    text: {
+      summary:
+        'Key changes:\n- {party:8} gained ground.\n- {candidate:Alpha:8} reached the final two.',
+    },
+  };
+  render(page(item));
+  expect(screen.getAllByText('VS')).toHaveLength(2);
+  for (const badge of screen.getAllByText('VS'))
+    expect(badge).toHaveClass('vs-badge');
+  expect(screen.getByText(/Alex Example/)).toBeInTheDocument();
+});

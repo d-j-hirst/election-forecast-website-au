@@ -154,7 +154,7 @@ const VoteTrendChart = props => {
     const tempTrend = getTrendFromAbbr(party);
     if (tempTrend !== undefined) {
       thisTrend = deepCopy(tempTrend);
-      thisPolls = deepCopy(props.forecast.polls[party]);
+      thisPolls = deepCopy(props.forecast.polls[party] || []);
     }
   }
   if (thisTrend !== undefined) {
@@ -341,6 +341,11 @@ const VoteTrendChart = props => {
           {partyHasFpTrend('UAP') && (
             <Dropdown.Item as="button" onClick={setUapFp}>
               Party: UAP first preferences
+            </Dropdown.Item>
+          )}
+          {partyHasFpTrend('VS') && (
+            <Dropdown.Item as="button" onClick={() => setGenericFp('VS')}>
+              Party: VS first preferences
             </Dropdown.Item>
           )}
           {partyHasFpTrend('SAB') && (

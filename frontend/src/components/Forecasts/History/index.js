@@ -27,6 +27,7 @@ import {getDirect} from 'utils/sdk';
 
 import styles from './History.module.css';
 import {coalitionAbbreviation} from '../../../utils/coalition.js';
+import {displayPartyCode} from '../../../utils/partyAliases';
 import {colours} from '../../../utils/GraphPartyColours.js';
 import {jsonMap, jsonMapReverse} from '../../../utils/jsonmap.js';
 import {countTime} from '../../../utils/date.js';
@@ -487,10 +488,12 @@ Fp.propTypes = {
 };
 
 const Seats = props => {
+  const measured = props.data.filter(row => row.seatsMedian != null);
+  if (!measured.length) return <p>No measurements in this period.</p>;
   // Remove certain outliers so that the chart is more readable
   const modifiedLowSeats = Math.min.apply(
     Math,
-    props.data.map(a =>
+    measured.map(a =>
       historyPointDisplayDate(a) > 1718668800000 &&
       historyPointDisplayDate(a) < 1721347200000
         ? 150
@@ -501,7 +504,7 @@ const Seats = props => {
   while (lowSeats % 10 >= 1) --lowSeats;
   const modifiedHighSeats = Math.max.apply(
     Math,
-    props.data.map(a =>
+    measured.map(a =>
       historyPointDisplayDate(a) > 1718668800000 &&
       historyPointDisplayDate(a) < 1721347200000
         ? 0
@@ -683,11 +686,20 @@ const Chart = props => {
       : null;
   if (props.party === 1) tpp = tpp.map(a => a.reverse().map(b => 100 - b));
 
-  let fp = props.data.map(a =>
-    jsonMap(a.fpFrequencies, props.party, null) !== null
-      ? bands(a, jsonMap(a.fpFrequencies, props.party))
-      : thresholds.map(t => 0)
-  );
+  // A party can start being forecast separately partway through the count.
+  // Earlier observations have no value for it. Preserve a published zero,
+  // and leave a gap if the row is absent or belonged to another party.
+  const partyAbbr = jsonMap(props.partyAbbr, props.party);
+  const partyBands = (point, rows) => {
+    if (point.partyAbbr?.length) {
+      const then = jsonMap(point.partyAbbr, props.party, '');
+      if (displayPartyCode(then) !== displayPartyCode(partyAbbr || ''))
+        return null;
+    }
+    const values = jsonMap(rows, props.party);
+    return values?.length ? bands(point, values) : null;
+  };
+  let fp = props.data.map(point => partyBands(point, point.fpFrequencies));
 
   if (props.type === GraphTypeEnum.coalitionFp) {
     fp = props.data.map(a =>
@@ -726,10 +738,8 @@ const Chart = props => {
     });
   }
 
-  let seats = props.data.map(a =>
-    jsonMap(a.seatCountFrequencies, props.party, null) !== null
-      ? bands(a, jsonMap(a.seatCountFrequencies, props.party))
-      : thresholds.map(t => 0)
+  let seats = props.data.map(point =>
+    partyBands(point, point.seatCountFrequencies)
   );
 
   if (props.type === GraphTypeEnum.coalitionSeats) {
@@ -768,12 +778,12 @@ const Chart = props => {
     'fp75-95': fp[index] ? [fp[index][4], fp[index][5]] : null,
     'fp95-99': fp[index] ? [fp[index][5], fp[index][6]] : null,
     fpMedian: fp[index]?.[3] ?? categoryPoints[index] ?? null,
-    'seats1-5': [seats[index][0], seats[index][1]],
-    'seats5-25': [seats[index][1], seats[index][2]],
-    'seats25-75': [seats[index][2], seats[index][4]],
-    'seats75-95': [seats[index][4], seats[index][5]],
-    'seats95-99': [seats[index][5], seats[index][6]],
-    seatsMedian: seats[index][3],
+    'seats1-5': seats[index] ? [seats[index][0], seats[index][1]] : null,
+    'seats5-25': seats[index] ? [seats[index][1], seats[index][2]] : null,
+    'seats25-75': seats[index] ? [seats[index][2], seats[index][4]] : null,
+    'seats75-95': seats[index] ? [seats[index][4], seats[index][5]] : null,
+    'seats95-99': seats[index] ? [seats[index][5], seats[index][6]] : null,
+    seatsMedian: seats[index]?.[3] ?? null,
   }));
 
   if (props.mode === 'live') {
@@ -801,8 +811,6 @@ const Chart = props => {
   }
   const effectiveMode =
     props.mode === 'live' && !props.eveningOnly ? 'liveEx' : props.mode;
-
-  const partyAbbr = jsonMap(props.partyAbbr, props.party);
 
   return (
     <>
@@ -1036,6 +1044,8 @@ const History = props => {
   );
   let onIndex = jsonMapReverse(props.forecast.partyAbbr, 'ON');
   if (onIndex && !hasForecastSeats(onIndex)) onIndex = null;
+  const vsIndex = jsonMapReverse(props.forecast.partyAbbr, 'VS');
+  const vsRow = ['vs', 'VS', vsIndex];
   let uapIndex = jsonMapReverse(props.forecast.partyAbbr, 'UAP');
   if (uapIndex && !hasForecastSeats(uapIndex)) uapIndex = null;
 
@@ -1070,7 +1080,10 @@ const History = props => {
         GraphTypeEnum.coalitionFp,
         1,
       ]);
-    for (const [key, label, id] of [...partyRows, ['others', 'OTH', -1]]) {
+    const fpRows = [...partyRows];
+    if (jsonMap(props.forecast.fpFrequencies || [], vsIndex)?.length)
+      fpRows.push(vsRow);
+    for (const [key, label, id] of [...fpRows, ['others', 'OTH', -1]]) {
       if (id != null)
         choices.push([
           key + '-fp',
@@ -1087,7 +1100,10 @@ const History = props => {
       GraphTypeEnum.coalitionSeats,
       1,
     ]);
-  for (const [key, label, id] of [...partyRows, ['ind', 'IND', indIndex]]) {
+  const seatRows = [...partyRows, ['ind', 'IND', indIndex]];
+  if (jsonMap(props.forecast.seatCountFrequencies || [], vsIndex)?.length)
+    seatRows.push(vsRow);
+  for (const [key, label, id] of seatRows) {
     if (id != null)
       choices.push([key + '-seats', label + ' seats', GraphTypeEnum.seats, id]);
   }

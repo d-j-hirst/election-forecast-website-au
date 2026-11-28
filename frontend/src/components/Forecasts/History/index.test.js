@@ -135,3 +135,51 @@ test('live flow history follows its destination colour, breaks at missing estima
     screen.getByRole('button', {name: 'Display: Formation of government'})
   ).toBeInTheDocument();
 });
+
+test.each([
+  ['VS first preferences', 'fpFrequencies', 9],
+  ['VS seats', 'seatCountFrequencies', 0],
+])('%s starts when VS is measured separately', (label, field, value) => {
+  localStorage.clear();
+  const old = [
+    [0, 'ALP'],
+    [8, 'OTH'],
+  ];
+  const named = [
+    [0, 'ALP'],
+    [8, 'VS'],
+  ];
+  const forecast = {
+    termCode: '2026vic',
+    partyAbbr: named,
+    [field]: [[8, Array(15).fill(value)]],
+  };
+  const base = {majorityWinPc: [], minorityWinPc: [], mostSeatsWinPc: []};
+  // The first point has another party at the same ID. The third has no
+  // separate estimate. Neither should join the two genuinely measured runs.
+  const points = [old, named, named, named, named].map((partyAbbr, i) => [
+    '2026-11-28T09:0' + i + ':00Z',
+    {...base, partyAbbr, [field]: i === 2 ? [] : forecast[field]},
+  ]);
+  const page = (report, history = points) => (
+    <History
+      forecast={report}
+      election="2026vic"
+      mode="live"
+      runPoints={history}
+    />
+  );
+  const view = render(page(forecast));
+  fireEvent.click(screen.getByRole('button', {name: /Display: Formation/}));
+  fireEvent.click(screen.getByRole('button', {name: label}));
+  const line = view.container.querySelector('.recharts-line-curve');
+  expect(line).toHaveAttribute('stroke', '#000000');
+  expect(line.getAttribute('d').match(/M/g)).toHaveLength(2);
+  view.rerender(page(forecast, points.slice(0, 1)));
+  expect(
+    screen.getByText('No measurements in this period.')
+  ).toBeInTheDocument();
+  view.rerender(page({...forecast, partyAbbr: old}));
+  fireEvent.click(screen.getByRole('button', {name: /Display: Formation/}));
+  expect(screen.queryByRole('button', {name: label})).toBeNull();
+});

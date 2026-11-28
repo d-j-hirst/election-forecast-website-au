@@ -29,6 +29,12 @@ export const GrnBadge = props => {
   );
 };
 
+const VsBadge = () => (
+  <TooltipWrapper tooltipText="Victorian Socialists">
+    <span className={`${styles['party-badge']} ${styles['vs-badge']}`}>VS</span>
+  </TooltipWrapper>
+);
+
 export const IndBadge = props => {
   const classes = `${styles['party-badge']} ${styles['ind-badge']}`;
   const tooltipText =
@@ -185,6 +191,7 @@ export const SmartBadge = props => {
   const partyName = displayPartyCode(props.party).toLowerCase();
   if (partyName === 'alp') return <AlpBadge />;
   if (partyName === 'grn') return <GrnBadge />;
+  if (partyName === 'vs') return <VsBadge />;
   if (partyName === 'ind')
     return <IndBadge text={props.text} tooltipText={props.tooltipText} />;
   if (partyName === 'indx') return <IndXBadge text={props.text} />;

@@ -16,6 +16,7 @@ const isKnownParty = party => {
     'ca',
     'sab',
     'sff',
+    'vs',
     'ind',
     'indx',
   ].some(el => el === party.toLowerCase());
@@ -23,6 +24,7 @@ const isKnownParty = party => {
 
 export const partyCategory = party => {
   const sp = standardiseParty(party).toLowerCase();
+  if (sp === 'vs') return -3;
   if (sp === 'grn') return -2;
   if (sp === 'alp') return -1;
   if (sp === 'kap') return 1;
