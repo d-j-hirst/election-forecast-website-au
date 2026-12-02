@@ -30,3 +30,27 @@
 .announcement p {
     margin: .5rem 0 0;
 }
+
+/* On narrow screens the description can wrap between the timestamp and
+   the button. The button stays alongside the description on every row. */
+.adjustmentRow {
+    display: flex;
+    align-items: baseline;
+    gap: .35rem;
+}
+.adjustmentRow time,
+.adjustmentRow button {
+    flex: none;
+    white-space: nowrap;
+}
+.adjustmentRow > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.adjustmentDetails {
+    margin-block: .5rem;
+}
+.adjustmentDetails p {
+    margin-top: .125rem;
+}

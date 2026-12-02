@@ -2,7 +2,7 @@
 import hashlib
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone as datetime_timezone
 from decimal import InvalidOperation
 from functools import lru_cache
 from ipaddress import ip_address
@@ -126,6 +126,12 @@ def store_publication(run, identity, digest, body):
     # Those clocks are informational. Only the source observation orders history.
     for key in ('delivered_at', 'completed_at'):
         datetime.fromisoformat(forecast[key])
+    parent = forecast.get('revises_forecast_id')
+    if parent is not None:
+        require(not origin and isinstance(parent, str) and re.fullmatch(r'f[0-9]{8}', parent)
+                and parent < identity and isinstance(forecast['source_fingerprint'], str)
+                and forecast['source_fingerprint'] and isinstance(forecast['input_revision'], str)
+                and forecast['input_revision'], 'Invalid revised forecast identity.')
     source = None
     if origin:
         # Origins do not contribute chart points, but their seat data must be
@@ -139,9 +145,19 @@ def store_publication(run, identity, digest, body):
         # can share a clock time. Only positive identification is conclusive.
         fingerprint = forecast['source_fingerprint']
         if isinstance(fingerprint, str) and fingerprint:
-            for prior_id, updates in run.livepublication_set.filter(source_time=source).values_list('forecast_id', 'updates'):
-                if unpack(updates)['forecast'].get('source_fingerprint') == fingerprint:
+            # A revision must explicitly identify the last forecast of these
+            # same ballots. A different build or another simulation on its own
+            # is insufficient. The run lock serialises competing submissions.
+            candidates = run.livepublication_set.filter(source_time=source).order_by('-forecast_id')
+            for prior_id, updates in candidates.values_list('forecast_id', 'updates'):
+                prior = unpack(updates).get('forecast', {})
+                if prior.get('source_fingerprint') != fingerprint:
+                    continue
+                if prior_id != parent or prior.get('input_revision') == forecast['input_revision']:
                     raise DuplicateObservation(prior_id)
+                break
+            else:
+                require(parent is None, 'The forecast being revised must be uploaded first.')
     record = LivePublication.objects.create(run=run, forecast_id=identity, digest=digest,
         source_time=source, report=pack(report), updates=pack(compact_updates(body)),
         history_point=None if origin else election_history_point(report))
@@ -299,9 +315,16 @@ def publication_body(run, record):
             end = report_for(yesterday['source_forecast_id']) if name == 'yesterday' and daily else report
             comparison.update(recover_movements(report_for(comparison.get('reference_forecast_id')),
                                                end, comparison['win_changes']))
-    return {'forecast_id': record.forecast_id, 'source_time': record.source_time,
-            'report': report, 'windows': windows, 'yesterday': yesterday,
-            'schedule': updates.get('reporting_schedule', {})}
+    result = {'forecast_id': record.forecast_id, 'source_time': record.source_time,
+              'report': report, 'windows': windows, 'yesterday': yesterday,
+              'schedule': updates.get('reporting_schedule', {})}
+    forecast = updates.get('forecast', {})
+    if forecast.get('revises_forecast_id'):
+        # The commission's timestamp still describes the ballots. Model changes
+        # can take effect later, when the revised calculation is completed.
+        completed = datetime.fromisoformat(forecast['completed_at'])
+        result['recalculated_at'] = completed if completed.tzinfo else completed.replace(tzinfo=datetime_timezone.utc)
+    return result
 
 
 def public_replays(code):

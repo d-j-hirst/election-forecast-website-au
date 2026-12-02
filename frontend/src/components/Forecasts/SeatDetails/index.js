@@ -132,6 +132,7 @@ const SeatDetails = props => {
                 results={effectiveResults}
                 runKind={publication?.run.kind}
               />
+              {live?.adjustments}
               <StandardErrorBoundary>
                 <SeatDetailBody
                   archive={id}

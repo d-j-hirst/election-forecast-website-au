@@ -25,16 +25,18 @@ class PublicationTests(TestCase):
                         visibility='private', election_date='2026-03-21')
         self.assertEqual(self.api.post(self.base+'/runs', self.run, format='json').status_code, 200)
 
-    def send(self, identity, time=None, run=None, fingerprint=None, **extra):
+    def send(self, identity, time=None, run=None, fingerprint=None, revision="1", parent=None, **extra):
         run = run or self.run
         body = dict(run=run, schema_version=1, frozen=True, released_at='2026-11-01T02:00:00Z',
                     forecast=dict(forecast_id=identity, source_time=time, origin=identity=='origin',
-                                  simulation='test', input_revision='1', input_fingerprint='test',
+                                  simulation='test', input_revision=revision, input_fingerprint='test',
                                   source_fingerprint=fingerprint, model_revision='1', iterations=1000,
                                   source_timezone='Australia/Adelaide', delivered_at='2026-11-01T01:59:00Z',
                                   completed_at='2026-11-01T02:00:00Z'),
                     report=dict(termCode=run['election'], seatNames=['Sample'], seatPartyWinFrequencies=[[[0, 72.314]]]),
                     comparisons={}, commentary={}, commentary_requests={}, commentary_evidence={})
+        if parent is not None:
+            body['forecast']['revises_forecast_id'] = parent
         body.update(extra)
         raw = json.dumps(body).encode()
         return self.api.post(self.base+'/runs/'+run['run_id']+'/forecasts/'+identity, raw,
@@ -62,6 +64,27 @@ class PublicationTests(TestCase):
         other = dict(self.run, run_id='another-replay')
         self.api.post(self.base+'/runs', other, format='json')
         self.assertEqual(self.send('f00000001', '2026-03-21T09:00:00Z', other, fingerprint='capture-a').status_code, 200)
+
+    def test_same_count_revision_updates_latest_and_preserves_immutable_history(self):
+        at = '2026-03-21T09:00:00Z'
+        def send(n, revision, parent=None, fingerprint='capture'):
+            return self.send(f'f{n:08}', at, fingerprint=fingerprint, revision=revision, parent=parent)
+        original = send(1, 'a')
+        first = 'f00000001'
+        self.assertEqual(send(2, 'b').status_code, 409)
+        self.assertEqual(send(2, 'a', first).status_code, 409)
+        self.assertEqual(send(2, 'b', first, 'different').status_code, 400)
+        revised = send(2, 'b', first)
+        self.assertEqual(revised.data['latest_forecast_id'], 'f00000002')
+        latest = self.api.get(self.base+'/replays/2026sa/demo/latest').json()
+        self.assertEqual(latest['forecast_id'], 'f00000002')
+        self.assertEqual(latest['source_time'], at)
+        self.assertEqual(latest['recalculated_at'], '2026-11-01T02:00:00Z')
+        self.assertEqual(send(2, 'b', first).data['published_at'], revised.data['published_at'])
+        self.assertEqual(send(1, 'a').data['published_at'], original.data['published_at'])
+        self.assertEqual(send(3, 'c', first).status_code, 409)
+        self.assertEqual(send(3, 'a', 'f00000002').data['latest_forecast_id'], 'f00000003')
+        self.assertEqual(LivePublication.objects.count(), 3)
 
     def test_immutable_publications_and_late_rebuild(self):
         self.assertEqual(self.send('origin').data['latest_forecast_id'], None)

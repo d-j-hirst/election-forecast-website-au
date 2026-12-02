@@ -135,6 +135,7 @@ const ForecastLayout = props => {
                 runKind={publication?.run.kind}
                 hasRecentChanges={Boolean(live?.summary)}
               />
+              {live?.adjustments}
               <MethodsChangesAlert
                 isArchive={props.isArchive}
                 mode={mode}

@@ -8,6 +8,7 @@ import liveElectionName from 'utils/liveElectionName';
 import useLiveRun from './useLiveRun';
 import UpdateSummary from './UpdateSummary';
 import SeatHistory from './SeatHistory';
+import VictorianLiveAdjustments from 'components/Forecasts/Alerts/VictorianLiveAdjustments';
 import ReplayNavigation from './ReplayNavigation';
 
 const findSeat = (names, slug) => names.find(name => getSeatUrl(name) === slug);
@@ -63,6 +64,21 @@ function LivePage({code, runId, seat, replayHistories}) {
     data?.legacy && !victorianLive
       ? undefined
       : {publication: data?.legacy ? undefined : data, error, replay, seatLink};
+  if (
+    victorianLive &&
+    data?.run?.run_id === '2026vic-live' &&
+    data.source_time &&
+    (!seat || seatName)
+  ) {
+    live.adjustments = (
+      <VictorianLiveAdjustments
+        sourceTime={data.recalculated_at || data.source_time}
+        confirmedTimes={data.report?.modelAdjustmentTimes}
+        seat={seatName}
+        seatLink={seatLink}
+      />
+    );
+  }
   const progress = data?.report?.countProgress;
   if (!replay && data?.forecast_id === 'origin') {
     live.countNotice =
