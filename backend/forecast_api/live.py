@@ -23,7 +23,7 @@ from rest_framework.views import APIView
 
 from auth_api.mixins import ApiAuthMixin
 from forecast_api.live_data import (
-    compact_updates, election_history_point, has_counted_votes, pack, recover_movements, replay_history, seat_points, seat_series, unpack, write_seat_points,
+    compact_updates, election_history_point, has_counted_votes, pack, recover_movements, sync_history, seat_points, seat_series, unpack, write_seat_points,
 )
 from forecast_api.models import LivePublication, LiveRun
 from forecast_api.submit import SubmitForecastPermission
@@ -438,6 +438,9 @@ class ReadRun(APIView):
             # delivery, including a zero, takes over and starts the history.
             if run_id is None and record is None:
                 record = run.livepublication_set.filter(forecast_id='origin').first()
+            # A frontend can still use the full history when visiting an older server.
+            if run_id is None:
+                data['history_sync'] = True
             data.update(publication_body(run, record))
             data['local_diagnostics'] = local
             if run_id is not None and record is not None:
@@ -447,9 +450,9 @@ class ReadRun(APIView):
                     'previous': ids[index - 1] if index else None,
                     'next': ids[index + 1] if index + 1 < len(ids) else None,
                     'first': ids[0], 'position': index + 1, 'total': len(ids)}
-        elif part == 'replay-history' and run_id is not None and snapshot is None:
+        elif snapshot is None and part == ('replay-history' if run_id is not None else 'history-sync'):
             query = request.query_params
-            data.update(replay_history(run, timeline, query.get('seat'), query.get('after'), query.get('revision')))
+            data.update(sync_history(run, timeline, query.get('seat'), query.get('after'), query.get('revision')))
         elif part == 'seat-history':
             data['points'] = seat_series(run, request.query_params.get('seat', ''), through)
         elif part == 'history':

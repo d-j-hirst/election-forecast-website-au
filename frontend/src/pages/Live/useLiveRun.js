@@ -9,7 +9,8 @@ export default function useLiveRun(
   seatSlug,
   findSeat,
   snapshot,
-  replayHistories
+  histories,
+  replay
 ) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -24,7 +25,7 @@ export default function useLiveRun(
             'snapshot=' +
             encodeURIComponent(snapshot)
           : '';
-      const officialHead = !replayHistories && path === 'head';
+      const officialHead = !replay && path === 'head';
       const response = await getDirect(base + '/' + path + selection, {
         signal: controller.signal,
         allowLegacyHtml: officialHead,
@@ -49,7 +50,7 @@ export default function useLiveRun(
       try {
         // Opening a replay snapshot already requires its report. Subsequent
         // checks on a growing run use the inexpensive revision endpoint.
-        const openingReplay = replayHistories && version === undefined;
+        const openingReplay = replay && version === undefined;
         const head = await read(openingReplay ? 'latest' : 'head');
         let complete = head.replay_complete;
         const next = head.legacy
@@ -64,26 +65,27 @@ export default function useLiveRun(
               prepareForecastReport(publication.report);
               const name =
                 seatSlug && findSeat(publication.report.seatNames, seatSlug);
-              if (replayHistories && publication.replay_navigation) {
+              if (publication.replay_navigation || publication.history_sync) {
                 // On first opening a replay the whole chart series can take
                 // longer than the report. Show the report as soon as it arrives.
                 // When stepping, keep the existing controls until the next view is ready.
                 if (
                   !controller.signal.aborted &&
-                  !replayHistories.has(name || null)
+                  replay &&
+                  !histories.has(name || null)
                 ) {
                   setData(current => current ?? {...publication, points: []});
                 }
-                const history = await replayPoints(
+                const history = await historyPoints(
                   publication,
                   name,
-                  replayHistories,
+                  histories,
                   read,
                   controller.signal
                 );
                 if (!history) return;
                 publication.points = history.points;
-                publication.replayTimeline = history.timeline;
+                if (replay) publication.replayTimeline = history.timeline;
               } else {
                 const history = name
                   ? 'seat-history?seat=' + encodeURIComponent(name)
@@ -108,8 +110,7 @@ export default function useLiveRun(
           // Only its status changed; the report and history remain current.
           setData(current => ({...current, replay_complete: true}));
         }
-        if (replayHistories && complete && !controller.signal.aborted)
-          stopWatching();
+        if (replay && complete && !controller.signal.aborted) stopWatching();
         if (!controller.signal.aborted) setError('');
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -134,15 +135,18 @@ export default function useLiveRun(
       controller.abort();
       stopWatching();
     };
-  }, [base, seatSlug, findSeat, snapshot, replayHistories]);
+  }, [base, seatSlug, findSeat, snapshot, histories, replay]);
   return {data, error};
 }
 
-// Only the prefix ending at the selected forecast reaches the chart. Using
-// the ordered forecast IDs keeps two captures at the same instant distinct.
-async function replayPoints(publication, seat, histories, read, signal) {
+// Both pages merge new uploads by forecast ID in observation order. This
+// preserves distinct forecasts at the same count time and late arrivals.
+async function historyPoints(publication, seat, histories, read, signal) {
   const key = seat || null;
   let series = histories.get(key);
+  // The official URL can switch runs while open. Revisions and forecast IDs
+  // start over in each run, so even an equal revision needs a fresh baseline.
+  if (series?.runId !== publication.run.run_id) series = undefined;
   if (series?.revision !== publication.revision) {
     const query = new URLSearchParams();
     if (seat) query.set('seat', seat);
@@ -151,7 +155,10 @@ async function replayPoints(publication, seat, histories, read, signal) {
       query.set('revision', series.revision);
     }
     const suffix = query.toString();
-    const batch = await read('replay-history' + (suffix ? '?' + suffix : ''));
+    const endpoint = publication.replay_navigation
+      ? 'replay-history'
+      : 'history-sync';
+    const batch = await read(endpoint + (suffix ? '?' + suffix : ''));
     if (
       signal.aborted ||
       batch.run.run_id !== publication.run.run_id ||
@@ -167,11 +174,15 @@ async function replayPoints(publication, seat, histories, read, signal) {
       timeline,
       points: batch.ids.map(id => byId.get(id)),
       byId,
+      runId: batch.run.run_id,
       revision: batch.revision,
       cursor: batch.cursor,
     };
     histories.set(key, series);
   }
+  // Official graphs show the whole series, including an empty history
+  // while only the pre-count reference has been published.
+  if (!publication.replay_navigation) return series;
   const end = publication.replay_navigation.position;
   if (series.timeline[end - 1]?.id !== publication.forecast_id) return null;
   return {points: series.points.slice(0, end), timeline: series.timeline};

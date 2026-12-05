@@ -291,7 +291,7 @@ class PublicationTests(TestCase):
             page = self.api.get(url)
             tags[path] = page['ETag']
             with patch('forecast_api.live.publication_body', side_effect=AssertionError), \
-                 patch('forecast_api.live.replay_history', side_effect=AssertionError):
+                 patch('forecast_api.live.sync_history', side_effect=AssertionError):
                 again = self.api.get(url, HTTP_IF_NONE_MATCH=page['ETag'], HTTP_ACCEPT_ENCODING='gzip')
                 self.assertEqual((again.status_code, again.content), (304, b''))
                 self.assertEqual(again['Cache-Control'], 'private, no-cache')
@@ -362,6 +362,36 @@ class PublicationTests(TestCase):
         self.assertEqual(self.api.get(base + 'latest?snapshot=f00000003').status_code, 404)
         self.assertEqual(self.api.get(base + 'latest' + select, REMOTE_ADDR='192.0.2.5').status_code, 404)
         self.assertEqual(self.api.get(self.base + '/official/2026sa/head' + select).status_code, 404)
+
+    def test_official_history_sync_appends_each_publication_including_same_time_revisions(self):
+        run = dict(self.run, run_id='official', kind='live', visibility='public')
+        self.api.post(self.base + '/runs', run, format='json')
+        LiveRun.objects.filter(pk='official').update(official=True)
+        public = APIClient(HTTP_HOST='testserver')
+        url = self.base + '/official/2026sa/'
+        self.send('origin', run=run)
+        self.assertTrue(public.get(url + 'latest').data['history_sync'])
+        self.assertEqual(public.get(url + 'history-sync').data['updates'], [])
+        previous = {}
+        merged = {seat: {} for seat in ('', 'Sample')}
+        for number, minute in [(1, 0), (2, 5), (3, 5), (4, 2)]:
+            identity = f'f{number:08}'
+            response = self.send(identity, f'2026-03-21T09:{minute:02}:00Z', run=run, report=dict(
+                termCode=run['election'], seatNames=['Sample'], seatPartyWinFrequencies=[[[0, number]]],
+                majorityWinPc=number))
+            self.assertEqual(response.status_code, 200)
+            for seat, points in merged.items():
+                query = {'seat': seat} if seat else {}
+                if seat in previous:
+                    query.update(after=previous[seat]['cursor'], revision=previous[seat]['revision'])
+                batch = public.get(url + 'history-sync', query).data
+                self.assertEqual(batch['incremental'], number > 1)
+                self.assertEqual([key for key, _ in batch['updates']], [identity])
+                points.update(batch['updates'])
+                full = public.get(url + ('seat-history' if seat else 'history'), query).data['points']
+                self.assertEqual([points[key] for key in batch['ids']], full)
+                previous[seat] = batch
+        self.assertEqual(public.get(url + 'history-sync?snapshot=f00000001').status_code, 404)
 
     def test_replay_history_sync_handles_late_insert_and_rebuild(self):
         def publish(n):

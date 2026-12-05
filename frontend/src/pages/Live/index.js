@@ -13,7 +13,7 @@ import ReplayNavigation from './ReplayNavigation';
 
 const findSeat = (names, slug) => names.find(name => getSeatUrl(name) === slug);
 
-function LivePage({code, runId, seat, replayHistories}) {
+function LivePage({code, runId, seat, histories}) {
   const replay = !!runId;
   const location = useLocation();
   const navigate = useNavigate();
@@ -28,7 +28,8 @@ function LivePage({code, runId, seat, replayHistories}) {
     seat,
     findSeat,
     snapshot,
-    replayHistories
+    histories,
+    replay
   );
   const selection = snapshot ? '?snapshot=' + encodeURIComponent(snapshot) : '';
   const selectSnapshot = id => {
@@ -138,26 +139,23 @@ function LivePage({code, runId, seat, replayHistories}) {
 
 export default function Live() {
   const {code, runId, seat} = useParams();
-  // A visit to a replay owns its statewide chart and the seats opened so far.
-  // Preserve these across snapshot and seat links; release them on leaving.
-  const replayHistories = useMemo(
-    () => (code && runId ? new Map() : null),
-    [code, runId]
-  );
+  // Each visit keeps the statewide series and the seats opened so far.
+  // Changing election or replay starts a fresh cache.
+  const histories = useMemo(() => new Map(), [code, runId]);
   // Route changes start a fresh reader so private or stale data cannot flash.
   return (
     <LivePage
       key={JSON.stringify([code, runId, seat])}
       code={code}
       runId={runId}
-      replayHistories={replayHistories}
+      histories={histories}
       seat={seat}
     />
   );
 }
 
 LivePage.propTypes = {
-  replayHistories: PropTypes.instanceOf(Map),
+  histories: PropTypes.instanceOf(Map).isRequired,
   code: PropTypes.string.isRequired,
   runId: PropTypes.string,
   seat: PropTypes.string,

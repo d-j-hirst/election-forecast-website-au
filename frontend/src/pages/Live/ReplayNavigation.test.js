@@ -48,6 +48,66 @@ jest.mock('components', () => {
   return {ForecastLayout, SeatDetails};
 });
 
+test('official polling adds chart points only for the matching run and revision', async () => {
+  let runId = 'first';
+  let revision = 2;
+  let historyRevision = 2;
+  const ids = ['f00000001', 'f00000002', 'f00000003'];
+  const requests = [];
+  getDirect.mockImplementation(async url => {
+    const data = {run: {run_id: runId}, revision};
+    if (url.endsWith('/latest')) {
+      Object.assign(data, {
+        forecast_id: ids[revision - 1],
+        report: {seatNames: ['Sample']},
+        history_sync: true,
+      });
+    } else if (url.includes('/history-sync')) {
+      const query = new URLSearchParams(url.split('?')[1]);
+      requests.push(query.toString());
+      const ordered = ids.slice(0, historyRevision);
+      Object.assign(data, {
+        revision: historyRevision,
+        ids: ordered,
+        cursor: ordered.at(-1),
+        incremental: query.has('after'),
+        updates: ordered
+          .slice(Number(query.get('revision')))
+          .map(id => [id, ['2022-11-26T08:00:00Z', {}]]),
+      });
+    }
+    return {ok: true, data};
+  });
+  // Trigger exactly the refresh an already-open tab performs on returning.
+  const refresh = () =>
+    act(async () => {
+      fireEvent(document, new Event('visibilitychange'));
+    });
+  render(
+    <MemoryRouter initialEntries={['/forecast/2022vic/live']}>
+      <Routes>
+        <Route path="/forecast/:code/live" element={<Live />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  await screen.findByText('2 chart points');
+  await refresh();
+  expect(requests).toEqual(['']);
+  revision = 3;
+  await refresh(); // The two requests straddled a publication.
+  expect(screen.getByText('2 chart points')).toBeInTheDocument();
+  historyRevision = 3;
+  await refresh();
+  expect(screen.getByText('3 chart points')).toBeInTheDocument();
+  expect(requests.slice(1)).toEqual(
+    Array(2).fill('after=f00000002&revision=2')
+  );
+  runId = 'replacement';
+  await refresh(); // Same revision number in a different run.
+  expect(requests.at(-1)).toBe('');
+  expect(screen.getByText('3 chart points')).toBeInTheDocument();
+});
+
 test('a first visit shows the report while the replay history is still downloading', async () => {
   const run = {run_id: 'demo'};
   const id = 'f00000001';

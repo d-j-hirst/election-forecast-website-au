@@ -253,7 +253,7 @@ def seat_series(run, seat, timeline=None, blocks_needed=None):
     return series
 
 
-def replay_history(run, timeline, seat, after, revision):
+def sync_history(run, timeline, seat, after, revision):
     """Sync one chart. Upload order identifies additions; observation order
     determines where to display them, including late and equal-time returns."""
     entries = list(timeline.values_list('pk', 'forecast_id'))
