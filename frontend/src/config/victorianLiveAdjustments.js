@@ -3,6 +3,13 @@
 // A change affecting many seats can appear in the statewide list with no links.
 export const adjustments = [
   {
+    id: 'broadmeadows-socialist-alliance',
+    effectiveFrom: 'broadmeadowsSocialistAlliance',
+    seats: ['Broadmeadows'],
+    summary: 'Socialist Alliance preferences in Broadmeadows',
+    text: 'The forecast now uses Sue Bolton’s previous results in Wills and Pascoe Vale to estimate where her Socialist Alliance voters in Broadmeadows will direct their preferences. Those counts suggest her voters are more likely than other voters grouped under Others to prefer the Greens to Labor. This increases the Greens’ chance of reaching the final two. Bolton’s first preferences are still included in Others.',
+  },
+  {
     id: 'shared-three-candidate-counts',
     effectiveFrom: 'sharedThreeCandidateCounts',
     seats: ['Broadmeadows', 'Essendon', 'Laverton', 'Preston'],

@@ -120,3 +120,24 @@ test('opening one seat marks only the entries printed there, even when several s
   close();
   expect(screen.queryByText(/\d+ new/)).toBeNull();
 });
+
+test('shows the Broadmeadows Socialist Alliance change with its first confirmed forecast', () => {
+  const time = '2026-12-09T21:15:00+11:00';
+  const summary = 'Socialist Alliance preferences in Broadmeadows';
+  const view = render(tree(time, 'Broadmeadows', times));
+  expect(
+    screen.queryByRole('button', {name: 'Show more about ' + summary})
+  ).toBeNull();
+  const confirmedTimes = {...times, broadmeadowsSocialistAlliance: time};
+  view.rerender(tree(time, 'Broadmeadows', confirmedTimes));
+  const item = screen
+    .getByRole('button', {name: 'Show more about ' + summary})
+    .closest('li');
+  expect(item.querySelector('time')).toHaveAttribute('datetime', time);
+  fireEvent.click(within(item).getByRole('button'));
+  expect(within(item).getByText(/Sue Bolton/)).toBeVisible();
+  view.rerender(tree(time, 'Preston', confirmedTimes));
+  expect(
+    screen.queryByRole('button', {name: 'Show more about ' + summary})
+  ).toBeNull();
+});
