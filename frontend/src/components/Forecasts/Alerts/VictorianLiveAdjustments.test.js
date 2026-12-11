@@ -141,3 +141,33 @@ test('shows the Broadmeadows Socialist Alliance change with its first confirmed 
     screen.queryByRole('button', {name: 'Show more about ' + summary})
   ).toBeNull();
 });
+
+test('introduces completed transfers on the first package carrying the marker', () => {
+  const summary = 'Show more about Preferences from completed distributions';
+  const time = '2026-12-12T01:15:00Z';
+  const view = render(tree(original, 'Melton', times));
+  expect(screen.queryByRole('button', {name: summary})).toBeNull();
+  // A model-only revision can keep the source time of the previous package.
+  const active = {...times, completedExclusionTransfers: time};
+  view.rerender(tree(original, 'Melton', active));
+  const row = button(summary).closest('li');
+  expect(row.querySelector('time')).toHaveAttribute('datetime', time);
+  fireEvent.click(button(summary));
+  expect(
+    within(row).getByText(/outlast Liberal and face One Nation/)
+  ).toBeVisible();
+});
+
+test('shows three-way transfer learning only when the new fit was used', () => {
+  const time = '2026-12-12T02:00:00Z';
+  const summary = 'Show more about Preferences with three candidates remaining';
+  const pairOnly = {...times, completedExclusionTransfers: time};
+  const view = render(tree(original, 'Preston', pairOnly));
+  expect(screen.queryByRole('button', {name: summary})).toBeNull();
+  const combined = {...pairOnly, threeWayExclusionTransfers: time};
+  view.rerender(tree(original, 'Preston', combined));
+  const row = button(summary).closest('li');
+  expect(row.querySelector('time')).toHaveAttribute('datetime', time);
+  fireEvent.click(button(summary));
+  expect(within(row).getByText(/counted One Nation transfers/)).toBeVisible();
+});

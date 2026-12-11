@@ -3,6 +3,20 @@
 // A change affecting many seats can appear in the statewide list with no links.
 export const adjustments = [
   {
+    id: 'three-way-exclusion-transfers',
+    effectiveFrom: 'threeWayExclusionTransfers',
+    seats: ['Melton', 'Eureka', 'Pascoe Vale', 'Preston', 'Greenvale'],
+    summary: 'Preferences with three candidates remaining',
+    text: 'Where several districts have distributed votes from the same party to the same three remaining candidates, the forecast now uses those counts to estimate who will reach the final two elsewhere. For example, in Pascoe Vale and Preston, the counted One Nation transfers make Liberal more likely to face the Greens. The forecast also corrects a booth estimate that gave too few Victorian Socialists preferences to Labor against Liberal.',
+  },
+  {
+    id: 'completed-exclusion-transfers',
+    effectiveFrom: 'completedExclusionTransfers',
+    seats: ['Melton', 'Eureka', 'Broadmeadows'],
+    summary: 'Preferences from completed distributions',
+    text: 'Transfers from completed distributions are used to estimate how preferences will flow in seats still being counted. More One Nation voters prefer Liberal to Labor than the forecast previously estimated, and the completed counts give the model more confidence in strong preference flows to the Greens. In Melton, this means fewer of the voters who preferred Labor to Liberal are expected to go to One Nation while all three are still in the count. That makes Labor more likely to outlast Liberal and face One Nation, giving One Nation a better chance of winning.',
+  },
+  {
     id: 'broadmeadows-socialist-alliance',
     effectiveFrom: 'broadmeadowsSocialistAlliance',
     seats: ['Broadmeadows'],
