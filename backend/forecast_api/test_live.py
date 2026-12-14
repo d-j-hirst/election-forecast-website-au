@@ -25,7 +25,8 @@ class PublicationTests(TestCase):
                         visibility='private', election_date='2026-03-21')
         self.assertEqual(self.api.post(self.base+'/runs', self.run, format='json').status_code, 200)
 
-    def send(self, identity, time=None, run=None, fingerprint=None, revision="1", parent=None, **extra):
+    def send(self, identity, time=None, run=None, fingerprint=None, revision="1", parent=None,
+             forecast_time=None, **extra):
         run = run or self.run
         body = dict(run=run, schema_version=1, frozen=True, released_at='2026-11-01T02:00:00Z',
                     forecast=dict(forecast_id=identity, source_time=time, origin=identity=='origin',
@@ -37,6 +38,8 @@ class PublicationTests(TestCase):
                     comparisons={}, commentary={}, commentary_requests={}, commentary_evidence={})
         if parent is not None:
             body['forecast']['revises_forecast_id'] = parent
+        if forecast_time is not None:
+            body['forecast']['forecast_time'] = forecast_time
         body.update(extra)
         raw = json.dumps(body).encode()
         return self.api.post(self.base+'/runs/'+run['run_id']+'/forecasts/'+identity, raw,
@@ -85,6 +88,49 @@ class PublicationTests(TestCase):
         self.assertEqual(send(3, 'c', first).status_code, 409)
         self.assertEqual(send(3, 'a', 'f00000002').data['latest_forecast_id'], 'f00000003')
         self.assertEqual(LivePublication.objects.count(), 3)
+
+    def test_independent_live_results_advance_history_and_keep_the_same_feed_identity(self):
+        run = dict(self.run, run_id='official', kind='live', visibility='public')
+        self.api.post(self.base + '/runs', run, format='json')
+        LiveRun.objects.filter(pk='official').update(official=True)
+        url = self.base + '/official/2026sa/'
+        feed = '2026-03-21T09:00:00Z'
+        morning = '2026-03-22T00:05:36.123000Z'
+        afternoon = '2026-03-22T03:06:00Z'
+
+        def publish(n, at, revision, parent=None, capture=feed):
+            return self.send(f'f{n:08}', capture, run=run, fingerprint='same-bytes', revision=revision,
+                             parent=parent, forecast_time=at)
+
+        self.assertEqual(publish(1, None, 'a').status_code, 200)
+        self.assertEqual(publish(2, morning, 'b', 'f00000001').status_code, 200)
+        first = self.api.get(url + 'history-sync').json()
+        self.assertEqual(publish(3, afternoon, 'c', 'f00000001').status_code, 409)
+        self.assertEqual(publish(3, afternoon, 'b', 'f00000002').status_code, 409)
+        self.assertEqual(publish(3, afternoon, 'c').status_code, 409)
+        accepted = publish(3, afternoon, 'c', 'f00000002')
+        self.assertEqual(accepted.json()['latest_source_time'], afternoon)
+        self.assertEqual(publish(3, afternoon, 'c', 'f00000002').data, accepted.data)
+        latest = self.api.get(url + 'latest').json()
+        self.assertEqual((latest['source_time'], latest['feed_time']), (afternoon, feed))
+        for seat in ('', 'Sample'):
+            delta = self.api.get(url + 'history-sync', dict(
+                seat=seat, after=first['cursor'], revision=first['revision'])).json()
+            self.assertTrue(delta['incremental'])
+            self.assertEqual([(key, point[0]) for key, point in delta['updates']], [('f00000003', afternoon)])
+            full = self.api.get(url + ('seat-history' if seat else 'history'), {'seat': seat}).json()
+            self.assertEqual([p[0] for p in full['points']], [feed, morning, afternoon])
+
+        # A delayed next feed has its own identity even with unchanged bytes.
+        delayed = '2026-03-22T03:05:00Z'
+        self.assertEqual(publish(4, '2026-03-22T03:07:00Z', 'c', capture=delayed).status_code, 200)
+        self.assertEqual(publish(5, None, 'd', capture=delayed).status_code, 409)
+        self.assertEqual(publish(5, None, 'd', 'f00000004', capture=feed).status_code, 409)
+        self.assertEqual(publish(5, None, 'c', capture='2026-03-22T04:00:00Z').status_code, 200)
+        self.assertNotIn('feed_time', self.api.get(url + 'latest').json())
+        self.assertEqual(publish(6, '2026-03-21T08:00:00Z', 'e').status_code, 400)
+        self.assertEqual(publish(6, '2026-11-02T08:00:00Z', 'e').status_code, 400)
+        self.assertEqual(self.send('f00000001', feed, forecast_time=morning).status_code, 400)
 
     def test_immutable_publications_and_late_rebuild(self):
         self.assertEqual(self.send('origin').data['latest_forecast_id'], None)

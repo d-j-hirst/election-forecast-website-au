@@ -116,6 +116,7 @@ const ForecastLayout = props => {
                 forecast={forecast}
                 mode={mode}
                 sourceTime={publication?.source_time}
+                feedTime={publication?.feed_time}
                 beforeCount={publication?.forecast_id === 'origin'}
                 timeZone={publication?.run.timezone}
                 replay={replay}

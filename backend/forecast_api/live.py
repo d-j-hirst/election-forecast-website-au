@@ -105,6 +105,33 @@ class DuplicateObservation(Exception):
     """The same feed observation already has a forecast ID in this run."""
 
 
+def check_feed_identity(run, forecast, feed_time, parent):
+    """Check revisions against the original feed even when the timeline has moved."""
+    fingerprint = forecast['source_fingerprint']
+    if not isinstance(fingerprint, str) or not fingerprint:
+        return  # Legacy packages can lack a fingerprint. A parent requires one.
+
+    # Usually the feed is newer than every stored point and this query is empty.
+    # A live calculation on unchanged ballots can be dated later. The original
+    # observation remains in its frozen metadata, so old and new uploads can be
+    # checked together without rewriting any of the stored history.
+    if run.registration['kind'] == 'live':
+        candidates = run.livepublication_set.filter(source_time__gte=feed_time)
+    else:
+        candidates = run.livepublication_set.filter(source_time=feed_time)
+    rows = candidates.order_by('-forecast_id').values_list('forecast_id', 'updates')
+    for prior_id, updates in rows.iterator(chunk_size=4):
+        prior = unpack(updates).get('forecast', {})
+        if prior.get('source_fingerprint') != fingerprint or instant(prior['source_time']) != feed_time:
+            continue
+        # A different build or repeat simulation alone cannot revise a count.
+        # Require a changed input and an explicit link to the last accepted ID.
+        if prior_id != parent or prior.get('input_revision') == forecast['input_revision']:
+            raise DuplicateObservation(prior_id)
+        return
+    require(parent is None, 'The forecast being revised must be uploaded first.')
+
+
 def store_publication(run, identity, digest, body):
     forecast, report = body['forecast'], body['report']
     origin = identity == 'origin'
@@ -122,10 +149,14 @@ def store_publication(run, identity, digest, body):
     require(type(forecast['iterations']) is int and forecast['iterations'] > 0,
             'Invalid iteration count.')
     instant(body['released_at'])
-    # Older numerical handoffs use offset-free UTC delivery/completion times.
-    # Those clocks are informational. Only the source observation orders history.
-    for key in ('delivered_at', 'completed_at'):
-        datetime.fromisoformat(forecast[key])
+    # Older handoffs use offset-free UTC delivery and completion times.
+    datetime.fromisoformat(forecast['delivered_at'])
+    completed = datetime.fromisoformat(forecast['completed_at'])
+    if completed.tzinfo is None:
+        completed = completed.replace(tzinfo=datetime_timezone.utc)
+    if 'forecast_time' in forecast:
+        require(not origin and run.registration['kind'] == 'live',
+                'Only live forecasts with a feed can have a separate forecast time.')
     parent = forecast.get('revises_forecast_id')
     if parent is not None:
         require(not origin and isinstance(parent, str) and re.fullmatch(r'f[0-9]{8}', parent)
@@ -138,26 +169,16 @@ def store_publication(run, identity, digest, body):
         # usable when a comparison references the pre-count report.
         list(seat_points(report))
     else:
-        source = instant(forecast['source_time'])
-        # A lost client acknowledgement normally retries the original ID.
-        # Guard against a restarted publisher assigning a second ID as well.
-        # Older uploads can lack a fingerprint, and different observations
-        # can share a clock time. Only positive identification is conclusive.
-        fingerprint = forecast['source_fingerprint']
-        if isinstance(fingerprint, str) and fingerprint:
-            # A revision must explicitly identify the last forecast of these
-            # same ballots. A different build or another simulation on its own
-            # is insufficient. The run lock serialises competing submissions.
-            candidates = run.livepublication_set.filter(source_time=source).order_by('-forecast_id')
-            for prior_id, updates in candidates.values_list('forecast_id', 'updates'):
-                prior = unpack(updates).get('forecast', {})
-                if prior.get('source_fingerprint') != fingerprint:
-                    continue
-                if prior_id != parent or prior.get('input_revision') == forecast['input_revision']:
-                    raise DuplicateObservation(prior_id)
-                break
-            else:
-                require(parent is None, 'The forecast being revised must be uploaded first.')
+        feed_time = instant(forecast['source_time'])
+        # One timeline drives latest selection, seat and election history, and
+        # comparison windows. The publisher can advance it when separate results
+        # arrive after the feed. Completion is stored only to whole seconds.
+        source = feed_time
+        if 'forecast_time' in forecast:
+            source = instant(forecast['forecast_time'])
+            require(feed_time < source and source.replace(microsecond=0) <= completed,
+                    'Forecast time must follow the feed and precede completion.')
+        check_feed_identity(run, forecast, feed_time, parent)
     record = LivePublication.objects.create(run=run, forecast_id=identity, digest=digest,
         source_time=source, report=pack(report), updates=pack(compact_updates(body)),
         history_point=None if origin else election_history_point(report))
@@ -319,6 +340,8 @@ def publication_body(run, record):
               'report': report, 'windows': windows, 'yesterday': yesterday,
               'schedule': updates.get('reporting_schedule', {})}
     forecast = updates.get('forecast', {})
+    if forecast.get('forecast_time'):
+        result['feed_time'] = instant(forecast['source_time'])
     if forecast.get('revises_forecast_id'):
         # The commission's timestamp still describes the ballots. Model changes
         # can take effect later, when the revised calculation is completed.

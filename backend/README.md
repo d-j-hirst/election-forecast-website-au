@@ -72,6 +72,13 @@ Django admin to switch away from an already-selected run. Before any timestamped
 feed arrives, the official page can show the uploaded start-of-counting reference.
 The first timestamped report starts the history and supersedes the reference.
 
+For live uploads, `forecast.source_time` identifies the original feed together
+with its fingerprint. If a result arrives separately, the publisher can send
+a later `forecast.forecast_time` for the timeline. The latest response uses
+`source_time` for that timeline and includes `feed_time` when the two differ.
+Seat and election charts use the same timeline. Replays and earlier uploads
+retain their original times.
+
 For a local rehearsal, set `DJANGO_LOCAL_REPLAY=1` with development settings
 and restart Django. Use a loopback-only development server and a local
 database. Run the Analyser watcher for a replay, start its reporting worker with

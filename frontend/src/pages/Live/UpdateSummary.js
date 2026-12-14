@@ -34,7 +34,8 @@ function RecentChangesHelp() {
     <Alert variant="info" className={styles.alert}>
       <p>
         Choose a period to see how the forecast changed between two updates. The
-        times shown are the count observations used in the comparison.
+        times usually come from the results feed. When a forecast also uses
+        later information, its time reflects when that information was included.
       </p>
       <hr />
       <p>

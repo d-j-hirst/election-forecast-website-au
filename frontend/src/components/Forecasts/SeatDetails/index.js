@@ -113,6 +113,7 @@ const SeatDetails = props => {
                 forecast={forecast}
                 archive={props.isArchive}
                 sourceTime={publication?.source_time}
+                feedTime={publication?.feed_time}
                 beforeCount={publication?.forecast_id === 'origin'}
                 timeZone={publication?.run.timezone}
                 replay={replay}

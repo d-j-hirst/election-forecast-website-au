@@ -34,7 +34,13 @@ const ForecastHeader = props => {
       </div>
       <div className={styles.forecastUpdateInfo}>
         {props.sourceTime && (
-          <>Count observation · {countTime(props.sourceTime, props.timeZone)}</>
+          <>
+            {props.feedTime ? 'Forecast as at' : 'Count observation ·'}{' '}
+            {countTime(props.sourceTime, props.timeZone)}
+          </>
+        )}
+        {props.feedTime && (
+          <> · Results feed · {countTime(props.feedTime, props.timeZone)}</>
         )}
         {props.beforeCount && (
           <>
@@ -64,6 +70,7 @@ ForecastHeader.propTypes = {
   mode: PropTypes.string.isRequired,
   archive: PropTypes.bool,
   sourceTime: PropTypes.string,
+  feedTime: PropTypes.string,
   beforeCount: PropTypes.bool,
   timeZone: PropTypes.string,
   replay: PropTypes.bool,
